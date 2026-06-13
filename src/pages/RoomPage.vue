@@ -13,7 +13,7 @@ import { copyToClipboard, getDaysRemaining } from '@/utils/helpers'
 
 const route = useRoute()
 const router = useRouter()
-const { loadRoom, currentRoom, addTopic, removeTopic, startGame, error, loadRooms, addForbiddenWord, removeForbiddenWord } = useRoom()
+const { loadRoom, currentRoom, addTopic, removeTopic, startGame, error, loadRooms, addForbiddenWord, removeForbiddenWord, isCurrentUserHost, getCurrentMember } = useRoom()
 const { isRoomExpired, getExpirationWarning } = useExpire()
 
 const topicContent = ref('')
@@ -25,9 +25,11 @@ const copySuccess = ref(false)
 const selectedTemplate = ref<TopicTemplate | null>(null)
 const showAddForbiddenWord = ref(false)
 const newForbiddenWord = ref('')
-const isHost = computed(() => currentRoom.value?.members.some(m => m.isHost && m.name === authorName.value) || false)
+const currentMember = ref<ReturnType<typeof getCurrentMember> | undefined>(undefined)
 
 const roomId = computed(() => route.params.id as string)
+
+const isHost = computed(() => isCurrentUserHost(roomId.value))
 
 const unflippedTopics = computed(() => 
   currentRoom.value?.topics.filter((t: Topic) => !t.isFlipped) || []
@@ -44,6 +46,15 @@ const canStartGame = computed(() =>
 const expirationWarning = computed(() => 
   currentRoom.value ? getExpirationWarning(currentRoom.value.expiresAt) : null
 )
+
+const refreshCurrentMember = () => {
+  currentMember.value = getCurrentMember(roomId.value)
+  if (currentMember.value) {
+    authorName.value = currentMember.value.name
+  } else if (currentRoom.value?.members.length) {
+    authorName.value = currentRoom.value.members[0].name
+  }
+}
 
 onMounted(() => {
   loadRooms()
@@ -63,9 +74,7 @@ onMounted(() => {
     router.push(`/room/${roomId.value}/game`)
   }
   
-  if (currentRoom.value?.members.length) {
-    authorName.value = currentRoom.value.members[0].name
-  }
+  refreshCurrentMember()
 })
 
 const selectType = (type: TopicType) => {

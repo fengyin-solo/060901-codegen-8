@@ -2,7 +2,7 @@ import { ref, computed, onMounted } from 'vue'
 import type { Room, Topic, Member, TopicType, ForbiddenWord } from '@/types'
 import { TOPIC_COLORS } from '@/types'
 import { 
-  getRooms, getRoomById, getRoomByCode, saveRoom, deleteRoom 
+  getRooms, getRoomById, getRoomByCode, saveRoom, deleteRoom, saveCurrentMemberId, getCurrentMemberId
 } from '@/utils/storage'
 import { 
   generateId, generateRoomCode, addDays, getRandomItem, shuffleArray 
@@ -23,6 +23,7 @@ export function useRoom() {
   const createRoom = (name: string, hostName: string): Room => {
     const now = new Date()
     const expiresAt = addDays(now, 7)
+    const hostId = generateId()
     
     const room: Room = {
       id: generateId(),
@@ -34,7 +35,7 @@ export function useRoom() {
       currentTurn: 0,
       members: [
         {
-          id: generateId(),
+          id: hostId,
           roomId: '',
           name: hostName,
           avatar: getRandomItem(AVATAR_EMOJIS),
@@ -48,6 +49,7 @@ export function useRoom() {
     
     room.members.forEach(m => m.roomId = room.id)
     saveRoom(room)
+    saveCurrentMemberId(room.id, hostId)
     loadRooms()
     return room
   }
@@ -61,12 +63,14 @@ export function useRoom() {
     
     const existingMember = room.members.find(m => m.name === memberName)
     if (existingMember) {
+      saveCurrentMemberId(room.id, existingMember.id)
       currentRoom.value = room
       return room
     }
     
+    const memberId = generateId()
     const newMember: Member = {
-      id: generateId(),
+      id: memberId,
       roomId: room.id,
       name: memberName,
       avatar: getRandomItem(AVATAR_EMOJIS),
@@ -75,6 +79,7 @@ export function useRoom() {
     
     room.members.push(newMember)
     saveRoom(room)
+    saveCurrentMemberId(room.id, memberId)
     loadRooms()
     currentRoom.value = room
     return room
@@ -300,6 +305,19 @@ export function useRoom() {
     return { topic: punishmentTopic, word: forbiddenWord }
   }
 
+  const getCurrentMember = (roomId: string): Member | undefined => {
+    const memberId = getCurrentMemberId(roomId)
+    if (!memberId) return undefined
+    const room = getRoomById(roomId)
+    if (!room) return undefined
+    return room.members.find((m: Member) => m.id === memberId)
+  }
+
+  const isCurrentUserHost = (roomId: string): boolean => {
+    const member = getCurrentMember(roomId)
+    return member?.isHost || false
+  }
+
   return {
     rooms,
     currentRoom,
@@ -319,5 +337,7 @@ export function useRoom() {
     addForbiddenWord,
     removeForbiddenWord,
     triggerForbiddenWord,
+    getCurrentMember,
+    isCurrentUserHost,
   }
 }
