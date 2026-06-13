@@ -1,5 +1,5 @@
 import { ref, computed, onMounted } from 'vue'
-import type { Room, Topic, Member, TopicType } from '@/types'
+import type { Room, Topic, Member, TopicType, ForbiddenWord } from '@/types'
 import { TOPIC_COLORS } from '@/types'
 import { 
   getRooms, getRoomById, getRoomByCode, saveRoom, deleteRoom 
@@ -8,6 +8,7 @@ import {
   generateId, generateRoomCode, addDays, getRandomItem, shuffleArray 
 } from '@/utils/helpers'
 import { AVATAR_EMOJIS } from '@/types'
+import { getRandomPunishment } from '@/topics'
 
 export function useRoom() {
   const rooms = ref<Room[]>([])
@@ -41,7 +42,8 @@ export function useRoom() {
         }
       ],
       topics: [],
-      shuffledTopics: []
+      shuffledTopics: [],
+      forbiddenWords: []
     }
     
     room.members.forEach(m => m.roomId = room.id)
@@ -206,6 +208,98 @@ export function useRoom() {
     loadRooms()
   })
 
+  const addForbiddenWord = (
+    roomId: string,
+    word: string,
+    setBy: string
+  ): ForbiddenWord | null => {
+    const room = getRoomById(roomId)
+    if (!room) return null
+
+    const exists = room.forbiddenWords.some(
+      (fw: ForbiddenWord) => fw.word.toLowerCase() === word.toLowerCase().trim()
+    )
+    if (exists) {
+      error.value = '这个词已经被设为禁忌词了'
+      return null
+    }
+
+    const forbiddenWord: ForbiddenWord = {
+      id: generateId(),
+      word: word.trim(),
+      setBy,
+      createdAt: new Date().toISOString(),
+      triggeredCount: 0
+    }
+
+    room.forbiddenWords.push(forbiddenWord)
+    saveRoom(room)
+
+    if (currentRoom.value?.id === roomId) {
+      currentRoom.value = room
+    }
+    loadRooms()
+
+    return forbiddenWord
+  }
+
+  const removeForbiddenWord = (roomId: string, wordId: string): boolean => {
+    const room = getRoomById(roomId)
+    if (!room) return false
+
+    room.forbiddenWords = room.forbiddenWords.filter(
+      (fw: ForbiddenWord) => fw.id !== wordId
+    )
+    saveRoom(room)
+
+    if (currentRoom.value?.id === roomId) {
+      currentRoom.value = room
+    }
+    loadRooms()
+
+    return true
+  }
+
+  const triggerForbiddenWord = (
+    roomId: string,
+    wordId: string
+  ): { topic: Topic; word: ForbiddenWord } | null => {
+    const room = getRoomById(roomId)
+    if (!room) return null
+
+    const forbiddenWord = room.forbiddenWords.find(
+      (fw: ForbiddenWord) => fw.id === wordId
+    )
+    if (!forbiddenWord) return null
+
+    forbiddenWord.triggeredCount++
+
+    const punishmentContent = getRandomPunishment()
+    const punishmentTopic: Topic = {
+      id: generateId(),
+      roomId,
+      content: punishmentContent,
+      type: 'punishment',
+      author: '禁忌词触发',
+      isAnonymous: true,
+      isFlipped: false,
+      createdAt: new Date().toISOString(),
+      color: TOPIC_COLORS.punishment
+    }
+
+    room.topics.push(punishmentTopic)
+    room.shuffledTopics.push(punishmentTopic.id)
+
+    saveRoom(room)
+
+    if (currentRoom.value?.id === roomId) {
+      currentRoom.value = room
+    }
+    loadRooms()
+
+    return { topic: punishmentTopic, word: forbiddenWord }
+  }
+
   return {
     rooms,
     currentRoom,
@@ -222,5 +316,8 @@ export function useRoom() {
     endGame,
     resetGame,
     removeRoom,
+    addForbiddenWord,
+    removeForbiddenWord,
+    triggerForbiddenWord,
   }
 }

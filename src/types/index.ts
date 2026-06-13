@@ -9,6 +9,15 @@ export interface Room {
   members: Member[]
   topics: Topic[]
   shuffledTopics: string[]
+  forbiddenWords: ForbiddenWord[]
+}
+
+export interface ForbiddenWord {
+  id: string
+  word: string
+  setBy: string
+  createdAt: string
+  triggeredCount: number
 }
 
 export interface Topic {
@@ -31,7 +40,7 @@ export interface Member {
   isHost: boolean
 }
 
-export type TopicType = 'trouble' | 'music' | 'gossip' | 'recommend' | 'deep' | 'silly'
+export type TopicType = 'trouble' | 'music' | 'gossip' | 'recommend' | 'deep' | 'silly' | 'punishment'
 
 export interface TopicTemplate {
   type: TopicType
@@ -47,7 +56,8 @@ export const TOPIC_COLORS: Record<TopicType, string> = {
   gossip: '#FF85A2',
   recommend: '#6BCB77',
   deep: '#9D4EDD',
-  silly: '#4ECDC4'
+  silly: '#4ECDC4',
+  punishment: '#E63946'
 }
 
 export const TOPIC_EMOJIS: Record<TopicType, string> = {
@@ -56,7 +66,8 @@ export const TOPIC_EMOJIS: Record<TopicType, string> = {
   gossip: '☕',
   recommend: '💡',
   deep: '🤔',
-  silly: '🤪'
+  silly: '🤪',
+  punishment: '⚠️'
 }
 
 export const AVATAR_EMOJIS = [

@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useRoom } from '@/composables/useRoom'
+import type { ForbiddenWord } from '@/types'
 import { useExpire } from '@/composables/useExpire'
 import { allTopics, getRandomQuestion } from '@/topics'
 import type { Topic, TopicType, TopicTemplate } from '@/types'
@@ -12,7 +13,7 @@ import { copyToClipboard, getDaysRemaining } from '@/utils/helpers'
 
 const route = useRoute()
 const router = useRouter()
-const { loadRoom, currentRoom, addTopic, removeTopic, startGame, error, loadRooms } = useRoom()
+const { loadRoom, currentRoom, addTopic, removeTopic, startGame, error, loadRooms, addForbiddenWord, removeForbiddenWord } = useRoom()
 const { isRoomExpired, getExpirationWarning } = useExpire()
 
 const topicContent = ref('')
@@ -22,6 +23,9 @@ const authorName = ref('')
 const showAddTopic = ref(false)
 const copySuccess = ref(false)
 const selectedTemplate = ref<TopicTemplate | null>(null)
+const showAddForbiddenWord = ref(false)
+const newForbiddenWord = ref('')
+const isHost = computed(() => currentRoom.value?.members.some(m => m.isHost && m.name === authorName.value) || false)
 
 const roomId = computed(() => route.params.id as string)
 
@@ -124,6 +128,27 @@ const goBack = () => {
 const goToGame = () => {
   router.push(`/room/${roomId.value}/game`)
 }
+
+const handleAddForbiddenWord = () => {
+  if (!newForbiddenWord.value.trim() || !currentRoom.value || !authorName.value) return
+  
+  const result = addForbiddenWord(
+    roomId.value,
+    newForbiddenWord.value.trim(),
+    authorName.value
+  )
+  
+  if (result) {
+    newForbiddenWord.value = ''
+    showAddForbiddenWord.value = false
+  }
+}
+
+const handleRemoveForbiddenWord = (wordId: string) => {
+  if (confirm('确定要删除这个禁忌词吗？')) {
+    removeForbiddenWord(roomId.value, wordId)
+  }
+}
 </script>
 
 <template>
@@ -204,6 +229,45 @@ const goToGame = () => {
               size="sm"
             />
           </div>
+        </div>
+
+        <div class="mb-6">
+          <h3 class="text-sm font-medium text-gray-600 mb-3 flex items-center justify-between">
+            <span class="flex items-center gap-2">
+              <span>🚫</span> 禁忌词挑战 ({{ currentRoom.forbiddenWords.length }})
+            </span>
+            <button
+              v-if="isHost"
+              class="text-xs text-red-500 hover:text-red-600 flex items-center gap-1"
+              @click="showAddForbiddenWord = true"
+            >
+              <span>+</span> 添加
+            </button>
+          </h3>
+          <div v-if="currentRoom.forbiddenWords.length === 0" class="text-center py-4 bg-gray-50 rounded-xl">
+            <p class="text-sm text-gray-400">还没有设置禁忌词</p>
+            <p v-if="isHost" class="text-xs text-gray-400 mt-1">房主可以添加聚会中不能说的词</p>
+          </div>
+          <div v-else class="flex flex-wrap gap-2">
+            <div
+              v-for="word in currentRoom.forbiddenWords"
+              :key="word.id"
+              class="group relative flex items-center gap-2 px-3 py-2 bg-red-50 text-red-600 rounded-full text-sm"
+            >
+              <span class="font-medium">🚫 {{ word.word }}</span>
+              <span class="text-xs text-red-400">x{{ word.triggeredCount }}</span>
+              <button
+                v-if="isHost"
+                class="opacity-0 group-hover:opacity-100 transition-opacity ml-1 text-red-400 hover:text-red-600"
+                @click="handleRemoveForbiddenWord(word.id)"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+          <p class="text-xs text-gray-400 mt-2">
+            💡 游戏中有人说出禁忌词时，会自动追加一张惩罚卡！
+          </p>
         </div>
 
         <div v-if="currentRoom.status === 'preparing'" class="flex gap-3">
@@ -377,6 +441,55 @@ const goToGame = () => {
             @click="handleAddTopic"
           >
             丢进去！
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div
+      v-if="showAddForbiddenWord"
+      class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
+      @click.self="showAddForbiddenWord = false"
+    >
+      <div class="bg-white rounded-3xl p-6 w-full max-w-md shadow-2xl">
+        <h2 class="text-xl font-bold text-gray-800 mb-2 text-center">
+          🚫 添加禁忌词
+        </h2>
+        <p class="text-sm text-gray-500 mb-6 text-center">
+          设置聚会中不能说的词，被抓到就要接受惩罚！
+        </p>
+
+        <div class="mb-6">
+          <label class="block text-sm font-medium text-gray-700 mb-2">
+            禁忌词
+          </label>
+          <input
+            v-model="newForbiddenWord"
+            type="text"
+            placeholder="输入不能说的词..."
+            maxlength="20"
+            class="w-full px-4 py-3 rounded-xl border-2 border-red-200 focus:border-red-500 focus:ring-2 focus:ring-red-200 outline-none transition-all text-center text-lg font-medium"
+            @keyup.enter="handleAddForbiddenWord"
+          />
+        </div>
+
+        <div v-if="error" class="mb-4 p-3 bg-red-50 text-red-600 rounded-lg text-sm text-center">
+          {{ error }}
+        </div>
+
+        <div class="flex gap-3">
+          <button
+            class="flex-1 px-6 py-3 bg-gray-100 text-gray-600 rounded-xl font-medium hover:bg-gray-200 transition-colors"
+            @click="showAddForbiddenWord = false"
+          >
+            取消
+          </button>
+          <button
+            class="flex-1 px-6 py-3 bg-gradient-to-r from-red-500 to-pink-500 text-white rounded-xl font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+            :disabled="!newForbiddenWord.trim()"
+            @click="handleAddForbiddenWord"
+          >
+            设为禁忌词
           </button>
         </div>
       </div>

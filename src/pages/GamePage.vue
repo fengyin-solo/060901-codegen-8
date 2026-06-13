@@ -6,11 +6,11 @@ import { useGame } from '@/composables/useGame'
 import { useExpire } from '@/composables/useExpire'
 import FlipCard from '@/components/FlipCard.vue'
 import MemberAvatar from '@/components/MemberAvatar.vue'
-import type { Topic } from '@/types'
+import type { Topic, ForbiddenWord } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
-const { currentRoom, resetGame, endGame, loadRooms, loadRoom } = useRoom()
+const { currentRoom, resetGame, endGame, loadRooms, loadRoom, triggerForbiddenWord } = useRoom()
 const { 
   currentTopic, 
   isFlipping, 
@@ -29,6 +29,10 @@ const { isRoomExpired } = useExpire()
 const roomId = computed(() => route.params.id as string)
 const showEndConfirm = ref(false)
 const showResetConfirm = ref(false)
+const showCatchModal = ref(false)
+const showPunishmentModal = ref(false)
+const triggeredWord = ref<ForbiddenWord | null>(null)
+const triggeredPunishment = ref<Topic | null>(null)
 
 const currentPlayerName = computed(() => {
   if (currentRoom.value) {
@@ -112,6 +116,30 @@ const handleChoice = (choice: 'talk' | 'truth' | 'dare') => {
     alert('说真话的孩子运气不会太差 👀')
   }
 }
+
+const handleCatchSomeone = () => {
+  if (!currentRoom.value || currentRoom.value.forbiddenWords.length === 0) {
+    alert('还没有设置禁忌词哦～')
+    return
+  }
+  showCatchModal.value = true
+}
+
+const handleTriggerWord = (wordId: string) => {
+  const result = triggerForbiddenWord(roomId.value, wordId)
+  if (result) {
+    triggeredWord.value = result.word
+    triggeredPunishment.value = result.topic
+    showCatchModal.value = false
+    showPunishmentModal.value = true
+  }
+}
+
+const closePunishmentModal = () => {
+  showPunishmentModal.value = false
+  triggeredWord.value = null
+  triggeredPunishment.value = null
+}
 </script>
 
 <template>
@@ -158,6 +186,28 @@ const handleChoice = (choice: 'talk' | 'truth' | 'dare') => {
         <div class="mt-2 text-right text-xs text-white/60">
           {{ progress.percentage }}% 完成
         </div>
+      </div>
+
+      <div v-if="currentRoom.forbiddenWords.length > 0" class="bg-red-500/20 backdrop-blur-md rounded-2xl p-4 mb-6 border border-red-400/30">
+        <div class="flex justify-between items-center mb-3">
+          <h3 class="text-sm font-medium text-white/90 flex items-center gap-2">
+            <span>🚫</span> 禁忌词挑战
+          </h3>
+          <span class="text-xs text-red-300">共 {{ currentRoom.forbiddenWords.length }} 个</span>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <div
+            v-for="word in currentRoom.forbiddenWords"
+            :key="word.id"
+            class="px-3 py-1.5 bg-red-500/40 text-white rounded-full text-sm flex items-center gap-1"
+          >
+            <span class="font-medium">{{ word.word }}</span>
+            <span class="text-xs text-red-200">x{{ word.triggeredCount }}</span>
+          </div>
+        </div>
+        <p class="text-xs text-red-200/80 mt-2">
+          💡 听到有人说禁忌词，立刻点下方 🚨 按钮抓他！
+        </p>
       </div>
 
       <div class="mb-8">
@@ -215,32 +265,41 @@ const handleChoice = (choice: 'talk' | 'truth' | 'dare') => {
         </div>
       </div>
 
-      <div class="grid grid-cols-3 gap-3 mb-6">
+      <div class="grid grid-cols-4 gap-2 mb-6">
         <button 
-          class="px-4 py-4 bg-white/10 backdrop-blur-md rounded-2xl hover:bg-white/20 transition-all flex flex-col items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
+          class="px-3 py-4 bg-white/10 backdrop-blur-md rounded-2xl hover:bg-white/20 transition-all flex flex-col items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
           :disabled="!hasUnflippedTopics || isFlipping || isShuffling"
           @click="handleFlipCard"
         >
           <span class="text-3xl">🎴</span>
-          <span class="text-sm font-medium">翻牌</span>
+          <span class="text-xs font-medium">翻牌</span>
         </button>
         
         <button 
-          class="px-4 py-4 bg-gradient-to-br from-yellow-500 to-orange-500 rounded-2xl hover:opacity-90 transition-all flex flex-col items-center gap-1 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+          class="px-3 py-4 bg-gradient-to-br from-yellow-500 to-orange-500 rounded-2xl hover:opacity-90 transition-all flex flex-col items-center gap-1 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
           :disabled="isFlipping || isShuffling"
           @click="handleEmergency"
         >
           <span class="text-3xl animate-pulse">🆘</span>
-          <span class="text-sm font-medium">急救</span>
+          <span class="text-xs font-medium">急救</span>
         </button>
         
         <button 
-          class="px-4 py-4 bg-white/10 backdrop-blur-md rounded-2xl hover:bg-white/20 transition-all flex flex-col items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
+          class="px-3 py-4 bg-white/10 backdrop-blur-md rounded-2xl hover:bg-white/20 transition-all flex flex-col items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
           :disabled="isFlipping || isShuffling"
           @click="handleShuffle"
         >
           <span class="text-3xl">🔄</span>
-          <span class="text-sm font-medium">重洗</span>
+          <span class="text-xs font-medium">重洗</span>
+        </button>
+
+        <button 
+          class="px-3 py-4 bg-gradient-to-br from-red-500 to-pink-600 rounded-2xl hover:opacity-90 transition-all flex flex-col items-center gap-1 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed animate-pulse"
+          :disabled="isFlipping || isShuffling"
+          @click="handleCatchSomeone"
+        >
+          <span class="text-3xl">🚨</span>
+          <span class="text-xs font-medium">抓！</span>
         </button>
       </div>
 
@@ -365,6 +424,82 @@ const handleChoice = (choice: 'talk' | 'truth' | 'dare') => {
             重新开始
           </button>
         </div>
+      </div>
+    </div>
+
+    <div
+      v-if="showCatchModal && currentRoom"
+      class="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4"
+      @click.self="showCatchModal = false"
+    >
+      <div class="bg-white rounded-3xl p-6 w-full max-w-md shadow-2xl">
+        <div class="text-center mb-6">
+          <div class="text-5xl mb-3">🚨</div>
+          <h3 class="text-xl font-bold text-gray-800 mb-2">
+            抓到了！
+          </h3>
+          <p class="text-sm text-gray-500">
+            谁刚才说了禁忌词？点击对应的词来惩罚他！
+          </p>
+        </div>
+
+        <div class="space-y-2 mb-6 max-h-64 overflow-y-auto">
+          <button
+            v-for="word in currentRoom.forbiddenWords"
+            :key="word.id"
+            class="w-full px-4 py-3 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl font-medium transition-colors flex items-center justify-between"
+            @click="handleTriggerWord(word.id)"
+          >
+            <span class="flex items-center gap-2">
+              <span>🚫</span>
+              <span>{{ word.word }}</span>
+            </span>
+            <span class="text-xs text-red-400">已触发 {{ word.triggeredCount }} 次</span>
+          </button>
+        </div>
+
+        <button
+          class="w-full px-6 py-3 bg-gray-100 text-gray-600 rounded-xl font-medium hover:bg-gray-200 transition-colors"
+          @click="showCatchModal = false"
+        >
+          取消
+        </button>
+      </div>
+    </div>
+
+    <div
+      v-if="showPunishmentModal && triggeredWord && triggeredPunishment"
+      class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4"
+    >
+      <div class="bg-white rounded-3xl p-6 w-full max-w-md shadow-2xl text-center">
+        <div class="text-6xl mb-4 animate-bounce">⚠️</div>
+        <div class="bg-red-100 rounded-2xl p-4 mb-4">
+          <p class="text-sm text-red-600 mb-1">禁忌词触发！</p>
+          <p class="text-2xl font-bold text-red-600">
+            🚫 "{{ triggeredWord.word }}"
+          </p>
+          <p class="text-xs text-red-400 mt-1">
+            已被触发 {{ triggeredWord.triggeredCount }} 次
+          </p>
+        </div>
+
+        <div class="bg-orange-50 rounded-2xl p-4 mb-6">
+          <p class="text-sm text-orange-600 mb-2">惩罚任务</p>
+          <p class="text-lg font-bold text-orange-700">
+            {{ triggeredPunishment.content }}
+          </p>
+        </div>
+
+        <p class="text-sm text-gray-500 mb-6">
+          这张惩罚卡已加入牌堆，稍后会被翻到哦～
+        </p>
+
+        <button
+          class="w-full px-6 py-4 bg-gradient-to-r from-red-500 to-pink-500 text-white rounded-xl font-bold text-lg hover:opacity-90 transition-opacity"
+          @click="closePunishmentModal"
+        >
+          接受惩罚！
+        </button>
       </div>
     </div>
   </div>
